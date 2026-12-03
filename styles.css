@@ -540,3 +540,10 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .pedra-img { background: #ddd; overflow: hidden; }
 .pedra-img img:first-child { object-fit: cover; }
 .serv-aviso { margin: -4px 0 10px; font-size: 13px; color: var(--pedra-600); font-style: italic; }
+
+/* Perguntas frequentes */
+.faq { display: grid; gap: 8px; }
+.faq details { background: var(--branco); border: 1px solid var(--pedra-200); border-radius: var(--raio); padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq summary::marker { color: var(--ouro); }
+.faq details p { margin: 8px 0 0; color: var(--pedra-600); }
