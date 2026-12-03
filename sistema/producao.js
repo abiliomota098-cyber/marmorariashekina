@@ -50,6 +50,8 @@ function cardProducao(o) {
     <div class="kan-acoes">
       <button class="btn-sm" data-acao="desenho">Desenho</button>
       <button class="btn-sm" data-acao="ordem">Ordem de produção</button>
+      <button class="btn-sm" data-acao="plano">Plano de chapa</button>
+      <button class="btn-sm" data-acao="agendar">Agendar instalação</button>
       ${linkMapa(o.cliente) ? `<a class="btn-sm" href="${esc(linkMapa(o.cliente))}" target="_blank" rel="noopener" title="${esc(o.cliente.endereco)}">📍 Mapa</a>` : ''}
       <span class="kan-mover">
         ${i > 0 ? '<button class="btn-sm" data-acao="voltar" title="Voltar etapa">◀</button>' : ''}
@@ -67,6 +69,8 @@ $('#kanban').addEventListener('click', async e => {
   switch (btn.dataset.acao) {
     case 'desenho': abrirDesenho(o); break;
     case 'ordem': imprimirOrdem(o); break;
+    case 'plano': abrirPlano(o); break;
+    case 'agendar': abrirCompromisso(null, { orcId: o.id, tipo: 'instalacao', data: o.venda.previsaoEntrega }); break;
     case 'avancar':
       if (o.venda.statusObra === 'desenho' && !temDesenho(o) &&
           !await confirmar('Ela ainda não tem desenho. Enviar para o corte mesmo assim?', { titulo: `Obra #${o.numero} sem desenho`, ok: 'Enviar para o corte' })) return;

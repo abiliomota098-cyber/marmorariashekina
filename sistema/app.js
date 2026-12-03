@@ -100,6 +100,10 @@ function migrar(d) {
   const antigas = { producao: 'desenho', instalacao: 'pronto', concluida: 'instalado' };
   d.orcamentos.forEach(o => { if (o.venda && antigas[o.venda.statusObra]) o.venda.statusObra = antigas[o.venda.statusObra]; });
   if (!Array.isArray(d.precos)) d.precos = structuredClone(PRECOS_PADRAO);
+  // agenda de compromissos e estoque de chapas/retalhos (extras.js)
+  if (!Array.isArray(d.agenda)) d.agenda = [];
+  if (!Array.isArray(d.estoque)) d.estoque = [];
+  if (!d.chapas || typeof d.chapas !== 'object') d.chapas = {};
   // acabamento comum (sem valor) entra uma única vez nas tabelas já salvas
   if (!d.acabComum) {
     if (!d.precos.some(p => /^acabamento comum$/i.test(String(p.nome || '').trim()))) d.precos.push({ nome: 'Acabamento comum', unidade: 'ml', preco: 0 });
@@ -126,6 +130,7 @@ const chaveNome = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 const buscarPreco = nome => db.precos.find(p => chaveNome(p.nome) === chaveNome(nome));
 function salvar() {
   agendarSalvar(); // envia para a nuvem (acesso.js)
+  if (typeof atualizarSino === 'function') atualizarSino();
 }
 const buscarOrc = id => db.orcamentos.find(o => o.id === id);
 
@@ -169,7 +174,7 @@ const recebido = o => round2(o.venda.parcelas.filter(p => p.pago).reduce((s, p) 
 // ============================================================
 //  NAVEGAÇÃO
 // ============================================================
-const ABAS = ['apresentacao', 'orcamentos', 'producao', 'financeiro'];
+const ABAS = ['apresentacao', 'orcamentos', 'producao', 'agenda', 'estoque', 'financeiro'];
 
 function mostrarAba() {
   let aba = ABAS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'apresentacao';
@@ -187,6 +192,9 @@ function mostrarAba() {
   if (aba === 'orcamentos') renderOrcamentos();
   if (aba === 'producao') renderProducao();
   if (aba === 'financeiro') renderFinanceiro();
+  if (aba === 'agenda') renderAgenda();
+  if (aba === 'estoque') renderEstoque();
+  if (typeof atualizarSino === 'function') atualizarSino(true);
   window.scrollTo(0, 0);
 }
 
@@ -275,6 +283,8 @@ function linhaOrc(o) {
   if (o.status === 'pendente') {
     acoes = `<button class="btn-sm" data-acao="editar">Editar</button>
       <button class="btn-sm" data-acao="imprimir">Imprimir</button>
+      <button class="btn-sm btn-whats" data-acao="whats" title="Enviar o orçamento pelo WhatsApp do cliente">WhatsApp</button>
+      <button class="btn-sm" data-acao="agendar" title="Agendar medição ou visita">Agendar</button>
       <button class="btn-sm" data-acao="recusar">Recusar</button>
       <button class="btn-sm btn-ok" data-acao="vender">Confirmar venda</button>`;
   } else if (o.status === 'recusado') {
@@ -284,6 +294,7 @@ function linhaOrc(o) {
     acoes = `<button class="btn-sm" data-acao="imprimir">Imprimir</button>
       <button class="btn-sm" data-acao="ver-fin">Ver no financeiro</button>`;
   }
+  acoes += `<button class="btn-sm" data-acao="plano" title="Quantas chapas a obra usa e quanto sobra">Plano de chapa</button>`;
   acoes += `<button class="btn-sm" data-acao="duplicar">Duplicar</button>`;
   if (o.status !== 'vendido') acoes += `<button class="btn-sm btn-danger" data-acao="excluir">Excluir</button>`;
 
@@ -305,6 +316,9 @@ $('#orc-body').addEventListener('click', async e => {
     case 'editar': abrirOrcamento(o); break;
     case 'imprimir': imprimirOrcamento(o); break;
     case 'vender': abrirVenda(o); break;
+    case 'whats': enviarWhatsOrcamento(o); break;
+    case 'agendar': abrirCompromisso(null, { orcId: o.id, tipo: 'medicao' }); break;
+    case 'plano': abrirPlano(o); break;
     case 'recusar':
       if (await confirmar('O orçamento sai de "Em aberto" e pode ser reaberto depois.', { titulo: `Marcar o orçamento #${o.numero} como recusado?`, ok: 'Marcar como recusado' })) { o.status = 'recusado'; salvar(); renderOrcamentos(); }
       break;
@@ -356,6 +370,7 @@ function abrirOrcamento(o) {
   $('#o-prazo').value = editando.prazoEntrega;
   $('#o-desconto').value = editando.desconto || '';
   $('#o-desc-avista').value = editando.descAvista || '';
+  $('#o-custo-extra').value = editando.custoExtra || '';
   $('#o-obs').value = editando.observacoes;
   renderItens();
   $('#dlg-orc').showModal();
@@ -431,6 +446,7 @@ function atualizarTotais() {
   $('#t-total').textContent = fmt(totalOrc(editando));
   $('#t-avista-wrap').hidden = !pctAvista(editando);
   $('#t-avista').textContent = `${fmt(totalAvista(editando))} (−${fmtPct(pctAvista(editando))})`;
+  if (typeof textoLucro === 'function') $('#t-lucro').innerHTML = textoLucro(editando);
 }
 
 $('#itens-body').addEventListener('input', e => {
@@ -516,6 +532,7 @@ $('#btn-add-item').addEventListener('click', () => {
 });
 $('#o-desconto').addEventListener('input', e => { editando.desconto = +e.target.value || 0; atualizarTotais(); });
 $('#o-desc-avista').addEventListener('input', e => { editando.descAvista = +e.target.value || 0; atualizarTotais(); });
+$('#o-custo-extra').addEventListener('input', e => { editando.custoExtra = +e.target.value || 0; atualizarTotais(); });
 
 // ---------- endereço da obra (detalhado) + mapa ----------
 const CAMPOS_END = ['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'referencia', 'link'];
@@ -578,6 +595,7 @@ $('#form-orc').addEventListener('submit', e => {
   Object.assign(editando, {
     data: $('#o-data').value, validade: $('#o-validade').value, prazoEntrega: $('#o-prazo').value.trim(),
     desconto: +$('#o-desconto').value || 0, descAvista: +$('#o-desc-avista').value || 0, observacoes: $('#o-obs').value.trim(),
+    custoExtra: +$('#o-custo-extra').value || 0,
   });
   editando.itens = editando.itens.filter(it => it.descricao.trim() || totalItem(it) > 0);
   if (!editando.itens.length || subtotal(editando) <= 0) {
@@ -628,13 +646,16 @@ function renderPrecos() {
       <td><input data-f="nome" value="${esc(p.nome)}" placeholder="Ex.: Granito Cinza Andorinha"></td>
       <td><select data-f="unidade">${Object.entries(UNIDADES).map(([k, v]) => `<option value="${k}" ${p.unidade === k ? 'selected' : ''}>por ${v}</option>`).join('')}</select></td>
       <td><input data-f="preco" type="number" min="0" step="0.01" value="${p.preco}"></td>
+      <td><input data-f="custo" type="number" min="0" step="0.01" value="${p.custo ?? ''}" placeholder="—" title="Quanto a marmoraria paga (só para calcular o lucro)"></td>
       <td><button type="button" class="rm" title="Remover">×</button></td>
     </tr>`).join('');
 }
 
 $('#precos-body').addEventListener('input', e => {
   const f = e.target.dataset.f;
-  if (f) precosEdit[e.target.closest('tr').dataset.i][f] = f === 'preco' ? +e.target.value || 0 : e.target.value;
+  if (!f) return;
+  const v = e.target.value;
+  precosEdit[e.target.closest('tr').dataset.i][f] = f === 'preco' ? +v || 0 : f === 'custo' ? (v === '' ? undefined : +v || 0) : v;
 });
 $('#precos-body').addEventListener('click', e => {
   if (!e.target.classList.contains('rm')) return;
@@ -761,6 +782,8 @@ $('#form-venda').addEventListener('submit', e => {
     valorTotal: v.total,
     parcelas: v.parcelas,
   };
+  // custo guardado no dia da venda: mudar a tabela depois não altera o lucro desta obra
+  vendendo.venda.custo = custoOrcamento(vendendo);
   salvar();
   $('#dlg-venda').close();
   renderOrcamentos();
@@ -790,7 +813,8 @@ function renderFinanceiro() {
     <div class="kpi"><span>Vendas ${rotulo}</span><strong>${fmt(vendasPeriodo)}</strong><small>${obrasPeriodo.length} obra(s)</small></div>
     <div class="kpi positivo"><span>Recebido ${rotulo}</span><strong>${fmt(recebidoPeriodo)}</strong></div>
     <div class="kpi"><span>A receber (geral)</span><strong>${fmt(emAberto.reduce((s, p) => s + p.valor, 0))}</strong><small>${emAberto.length} parcela(s)</small></div>
-    <div class="kpi ${atrasadas.length ? 'alerta' : ''}"><span>Em atraso</span><strong>${fmt(atrasadas.reduce((s, p) => s + p.valor, 0))}</strong><small>${atrasadas.length} parcela(s)</small></div>`;
+    <div class="kpi ${atrasadas.length ? 'alerta' : ''}"><span>Em atraso</span><strong>${fmt(atrasadas.reduce((s, p) => s + p.valor, 0))}</strong><small>${atrasadas.length} parcela(s)</small></div>
+    ${kpiLucro(obrasPeriodo, rotulo)}`;
 
   $('#fin-body').innerHTML = obrasPeriodo.length
     ? obrasPeriodo.sort((a, b) => b.venda.data.localeCompare(a.venda.data) || b.numero - a.numero).map(o => {
@@ -870,6 +894,7 @@ function renderObra() {
       <div><span>Telefone</span>${esc(o.cliente.telefone) || '—'}</div>
     </div>
     <div class="totais">Recebido <strong>${fmt(rec)}</strong> de <strong>${fmt(v.valorTotal)}</strong> (${pct}%) · Saldo <strong>${fmt(v.valorTotal - rec)}</strong></div>
+    <div class="t-lucro">${textoLucro(o)}</div>
     <div class="progresso"><div style="width:${pct}%"></div></div>
     <div class="table-wrap">
       <table class="tabela">
@@ -914,28 +939,32 @@ $('#btn-cancelar-venda').addEventListener('click', async () => {
 //  IMPRESSÃO DO ORÇAMENTO
 // ============================================================
 // quadro de totais: valor sem desconto e valor com desconto (desconto em R$ e/ou à vista)
-function totaisImpressao(o, total) {
+// linhas: { c: classe, t: texto, v: valor, forte: valor em destaque } — usadas na impressão e na mensagem do WhatsApp
+function linhasTotais(o, total) {
   const bruto = subtotal(o);
   const vendido = o.status === 'vendido';
   const avista = !vendido && pctAvista(o) > 0;
   const comDesc = vendido ? total : avista ? totalAvista(o) : totalOrc(o);
-  if (round2(comDesc) >= bruto) return `<p>Valor total: <strong>${fmt(total)}</strong></p>`;
-  const linhas = [`<p class="pr-bruto">Valor total sem desconto: <strong>${fmt(bruto)}</strong></p>`];
+  if (round2(comDesc) >= bruto) return [{ c: '', t: 'Valor total', v: fmt(total), forte: true }];
+  const linhas = [{ c: 'pr-bruto', t: 'Valor total sem desconto', v: fmt(bruto), forte: true }];
   // só a porcentagem descontada (sem o valor em R$ do desconto)
   const pct = (de, para) => fmtPct(Math.round((1 - para / de) * 1000) / 10);
   if (avista) {
     if (+o.desconto) {
-      linhas.push(`<p class="pr-desc">Desconto: ${pct(bruto, totalOrc(o))}</p>`);
-      linhas.push(`<p>Valor com desconto: <strong>${fmt(totalOrc(o))}</strong></p>`);
+      linhas.push({ c: 'pr-desc', t: 'Desconto', v: pct(bruto, totalOrc(o)) });
+      linhas.push({ c: '', t: 'Valor com desconto', v: fmt(totalOrc(o)), forte: true });
     }
-    linhas.push(`<p class="pr-desc">Desconto à vista: ${fmtPct(pctAvista(o))}</p>`);
-    linhas.push(`<p class="pr-avista">Valor com desconto à vista: <strong>${fmt(comDesc)}</strong></p>`);
+    linhas.push({ c: 'pr-desc', t: 'Desconto à vista', v: fmtPct(pctAvista(o)) });
+    linhas.push({ c: 'pr-avista', t: 'Valor com desconto à vista', v: fmt(comDesc), forte: true });
   } else {
-    linhas.push(`<p class="pr-desc">Desconto: ${pct(bruto, comDesc)}</p>`);
-    linhas.push(`<p class="pr-avista">Valor total com desconto: <strong>${fmt(comDesc)}</strong></p>`);
+    linhas.push({ c: 'pr-desc', t: 'Desconto', v: pct(bruto, comDesc) });
+    linhas.push({ c: 'pr-avista', t: 'Valor total com desconto', v: fmt(comDesc), forte: true });
   }
-  return linhas.join('');
+  return linhas;
 }
+// quadro de totais: valor sem desconto e valor com desconto (desconto em R$ e/ou à vista)
+const totaisImpressao = (o, total) => linhasTotais(o, total)
+  .map(l => `<p${l.c ? ` class="${l.c}"` : ''}>${l.t}: ${l.forte ? `<strong>${l.v}</strong>` : l.v}</p>`).join('');
 function imprimirOrcamento(o) {
   const total = o.status === 'vendido' ? o.venda.valorTotal : totalOrc(o);
   $('#print-area').innerHTML = `

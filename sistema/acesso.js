@@ -154,6 +154,7 @@ function atualizarConta() {
   document.querySelectorAll('[data-restrito]').forEach(el => { el.hidden = !u; });
   qa('#conta').innerHTML = u
     ? `<span id="sync" class="conta-sync"></span>
+       <button type="button" class="conta-btn sino" data-conta="lembretes" title="Lembretes: cobranças, retornos e compromissos">🔔<span id="sino-n" class="sino-n" hidden></span></button>
        <span class="conta-nome" title="Conectado">👤 ${escH(u.nome)}</span>
        ${u.admin ? '<button type="button" class="conta-btn" data-conta="usuarios">Usuários</button>' : '<button type="button" class="conta-btn" data-conta="senha">Senha</button>'}
        <button type="button" class="conta-btn" data-conta="sair">Sair</button>`
@@ -288,6 +289,7 @@ qa('#conta').addEventListener('click', e => {
   if (a === 'sair') sair();
   if (a === 'usuarios') abrirUsuarios(false);
   if (a === 'senha') abrirUsuarios(true);
+  if (a === 'lembretes') abrirLembretes();
 });
 
 // ---------- inatividade ----------

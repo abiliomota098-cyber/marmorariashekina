@@ -19,7 +19,7 @@
     });
   </script>
   <!-- versão desta publicação (o publicar.ps1 troca 'dev' pelo número da versão) -->
-  <script>window.VERSAO_SISTEMA = '20261203153927';</script>
+  <script>window.VERSAO_SISTEMA = '20261203160101';</script>
   <!-- tema claro/escuro: aplica antes de desenhar a página (sem piscar). Sem escolha salva, segue o computador -->
   <script>
     (() => {
@@ -30,7 +30,7 @@
     })();
   </script>
   <link rel="icon" href="logo-s.png">
-  <link rel="stylesheet" href="styles.css?v=20261203153927">
+  <link rel="stylesheet" href="styles.css?v=20261203160101">
 </head>
 <body>
   <header class="topbar">
@@ -39,6 +39,8 @@
       <a href="#apresentacao" data-tab="apresentacao">Apresentação</a>
       <a href="#orcamentos" data-tab="orcamentos" data-restrito hidden>Orçamentos</a>
       <a href="#producao" data-tab="producao" data-restrito hidden>Produção</a>
+      <a href="#agenda" data-tab="agenda" data-restrito hidden>Agenda</a>
+      <a href="#estoque" data-tab="estoque" data-restrito hidden>Estoque</a>
       <a href="#financeiro" data-tab="financeiro" data-restrito hidden>Financeiro</a>
     </nav>
     <div class="topo-dir">
@@ -181,6 +183,44 @@
         </table>
       </div>
     </section>
+
+    <!-- ===================== AGENDA ===================== -->
+    <section id="agenda" class="view wrap" hidden>
+      <div class="page-head">
+        <h2>Agenda <small>— medições, instalações e visitas</small></h2>
+        <div class="head-acoes">
+          <label class="check"><input type="checkbox" id="ag-feitos"> Mostrar concluídos</label>
+          <button class="btn btn-gold" id="btn-novo-comp">+ Novo compromisso</button>
+        </div>
+      </div>
+      <div id="ag-lista" class="ag-lista"></div>
+    </section>
+
+    <!-- ===================== ESTOQUE ===================== -->
+    <section id="estoque" class="view wrap" hidden>
+      <div class="page-head">
+        <h2>Estoque <small>— chapas e retalhos</small></h2>
+        <div class="head-acoes">
+          <button class="btn btn-ghost-dark" id="btn-novo-retalho">+ Retalho</button>
+          <button class="btn btn-gold" id="btn-nova-chapa">+ Chapa</button>
+        </div>
+      </div>
+      <div class="kpis" id="est-kpis"></div>
+      <div class="toolbar">
+        <input type="search" id="est-busca" placeholder="Buscar por pedra">
+        <select id="est-tipo">
+          <option value="">Chapas e retalhos</option>
+          <option value="chapa">Só chapas</option>
+          <option value="retalho">Só retalhos</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="tabela">
+          <thead><tr><th>Tipo</th><th>Pedra</th><th>Medidas</th><th class="num">Qtd.</th><th class="num">Área</th><th>Observação</th><th></th></tr></thead>
+          <tbody id="est-body"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <!-- ===================== DIALOG: ORÇAMENTO ===================== -->
@@ -230,12 +270,14 @@
             <label>Prazo de entrega<input id="o-prazo" placeholder="ex.: 15 dias úteis"></label>
             <label>Desconto (R$)<input id="o-desconto" type="number" min="0" step="0.01"></label>
             <label title="Desconto oferecido se o cliente pagar tudo à vista. Aparece no orçamento impresso junto do valor normal.">Desconto à vista (%)<input id="o-desc-avista" type="number" min="0" max="100" step="0.5" placeholder="ex.: 5"></label>
+            <label title="Mão de obra, frete, cola, instalação terceirizada… Só aparece aqui dentro do sistema — nunca no orçamento do cliente.">Outros custos (R$)<input id="o-custo-extra" type="number" min="0" step="0.01" placeholder="frete, mão de obra…"></label>
             <label class="span4">Observações<textarea id="o-obs" rows="2" placeholder="Ex.: não inclui retirada de pedra antiga"></textarea></label>
           </div>
         </fieldset>
       </div>
       <footer class="dlg-foot">
-        <div class="totais">Subtotal <strong id="t-sub"></strong> · Desconto <strong id="t-desc"></strong> · Total <strong class="t-total" id="t-total"></strong><span id="t-avista-wrap" hidden> · À vista <strong class="t-total" id="t-avista"></strong></span></div>
+        <div class="totais">Subtotal <strong id="t-sub"></strong> · Desconto <strong id="t-desc"></strong> · Total <strong class="t-total" id="t-total"></strong><span id="t-avista-wrap" hidden> · À vista <strong class="t-total" id="t-avista"></strong></span>
+          <div class="t-lucro" id="t-lucro"></div></div>
         <div><button type="button" class="btn btn-ghost-dark" data-fechar>Cancelar</button><button class="btn btn-gold">Salvar orçamento</button></div>
       </footer>
     </form>
@@ -287,10 +329,11 @@
     <form id="form-precos">
       <header class="dlg-head"><h3>Tabela de preços</h3><button type="button" class="x" data-fechar>×</button></header>
       <div class="dlg-body">
-        <p class="dica">Esses valores entram automaticamente nos orçamentos. Alterações aqui valem para os próximos itens — orçamentos já feitos continuam com o preço que tinham.</p>
+        <p class="dica">Esses valores entram automaticamente nos orçamentos. Alterações aqui valem para os próximos itens — orçamentos já feitos continuam com o preço que tinham.
+          <strong>Custo</strong> = quanto a marmoraria paga (pedra por m², acabamento por metro, cuba por unidade): serve só para calcular o lucro e nunca aparece para o cliente.</p>
         <div class="table-wrap">
           <table class="tabela itens precos">
-            <thead><tr><th>Material / acabamento</th><th>Cobrança</th><th>Preço (R$)</th><th></th></tr></thead>
+            <thead><tr><th>Material / acabamento</th><th>Cobrança</th><th>Preço (R$)</th><th>Custo (R$)</th><th></th></tr></thead>
             <tbody id="precos-body"></tbody>
           </table>
         </div>
@@ -436,6 +479,73 @@
   </datalist>
   <datalist id="dl-materiais"></datalist>
 
+  <!-- ===================== LEMBRETES ===================== -->
+  <dialog id="dlg-lembretes" class="dlg">
+    <header class="dlg-head"><h3>Lembretes</h3><button type="button" class="x" data-fechar>×</button></header>
+    <div class="dlg-body" id="lembretes-body"></div>
+  </dialog>
+
+  <!-- ===================== COMPROMISSO (AGENDA) ===================== -->
+  <dialog id="dlg-agenda" class="dlg">
+    <form id="form-agenda">
+      <header class="dlg-head"><h3 id="ag-titulo">Novo compromisso</h3><button type="button" class="x" data-fechar>×</button></header>
+      <div class="dlg-body">
+        <div class="grid2">
+          <label>Tipo
+            <select id="ag-tipo"><option value="medicao">Medição</option><option value="instalacao">Instalação</option><option value="entrega">Entrega</option><option value="visita">Visita</option><option value="outro">Outro</option></select>
+          </label>
+          <label>Orçamento / obra (opcional)<select id="ag-orc"></select></label>
+          <label>Data *<input id="ag-data" type="date" required></label>
+          <label>Hora<input id="ag-hora" type="time"></label>
+          <label>Cliente<input id="ag-cliente"></label>
+          <label>Telefone<input id="ag-telefone"></label>
+          <label class="span2">Endereço<input id="ag-endereco"></label>
+          <label class="span2">Observações<textarea id="ag-obs" rows="2" placeholder="Ex.: levar amostras, cliente só à tarde"></textarea></label>
+        </div>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn btn-danger" id="ag-excluir">Excluir</button>
+        <div><button type="button" class="btn btn-ghost-dark" data-fechar>Cancelar</button><button class="btn btn-gold">Salvar</button></div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ===================== ITEM DO ESTOQUE ===================== -->
+  <dialog id="dlg-estoque" class="dlg dlg-sm">
+    <form id="form-estoque">
+      <header class="dlg-head"><h3 id="est-titulo">Nova chapa</h3><button type="button" class="x" data-fechar>×</button></header>
+      <div class="dlg-body">
+        <div class="grid2">
+          <label>Tipo<select id="est-f-tipo"><option value="chapa">Chapa inteira</option><option value="retalho">Retalho (sobra)</option></select></label>
+          <label>Quantidade<input id="est-f-qtd" type="number" min="1" step="1" value="1" required></label>
+          <label class="span2">Pedra *<input id="est-f-material" data-lista="dl-materiais" autocomplete="off" required placeholder="Ex.: Preto São Gabriel"></label>
+          <label>Comprimento (m) *<input id="est-f-c" type="number" min="0.05" step="0.01" required></label>
+          <label>Largura (m) *<input id="est-f-l" type="number" min="0.05" step="0.01" required></label>
+          <label class="span2">Observação<input id="est-f-obs" placeholder="Ex.: 2 cm, fundo do galpão"></label>
+        </div>
+      </div>
+      <footer class="dlg-foot"><span></span>
+        <div><button type="button" class="btn btn-ghost-dark" data-fechar>Cancelar</button><button class="btn btn-gold">Salvar</button></div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ===================== PLANO DE CHAPA ===================== -->
+  <dialog id="dlg-plano" class="dlg dlg-lg">
+    <header class="dlg-head"><h3 id="plano-titulo">Plano de chapa</h3><button type="button" class="x" data-fechar>×</button></header>
+    <div class="dlg-body">
+      <div class="plano-opcoes">
+        <label class="inline-lbl">Folga de corte (cm) <input type="number" id="plano-folga" min="0" max="5" step="0.1" value="0.5"></label>
+        <label class="check"><input type="checkbox" id="plano-retalhos" checked> Usar retalhos do estoque primeiro</label>
+      </div>
+      <div id="plano-body"></div>
+    </div>
+    <footer class="dlg-foot">
+      <small id="plano-info"></small>
+      <div><button type="button" class="btn btn-ghost-dark" id="plano-imprimir">Imprimir</button><button type="button" class="btn btn-ok" id="plano-baixar">Baixar do estoque</button></div>
+    </footer>
+  </dialog>
+
   <!-- galeria de imagens de cada setor (Serviços) -->
   <dialog id="dlg-setor" class="dlg dlg-lg">
     <header class="dlg-head"><h3 id="setor-titulo"></h3><button type="button" class="x" data-fechar>×</button></header>
@@ -452,11 +562,12 @@
     <span id="setor-cont" class="setor-cont"></span>
   </dialog>
   <script src="vendor/supabase.js"></script>  <!-- ?v= força o navegador a baixar a versão nova depois de cada publicação -->
-  <script src="avisos.js?v=20261203153927"></script>
-  <script src="acesso.js?v=20261203153927"></script>
-  <script src="catalogo.js?v=20261203153927"></script>
-  <script src="app.js?v=20261203153927"></script>
-  <script src="producao.js?v=20261203153927"></script>
-  <script src="v3d.js?v=20261203153927"></script>
+  <script src="avisos.js?v=20261203160101"></script>
+  <script src="acesso.js?v=20261203160101"></script>
+  <script src="catalogo.js?v=20261203160101"></script>
+  <script src="app.js?v=20261203160101"></script>
+  <script src="producao.js?v=20261203160101"></script>
+  <script src="v3d.js?v=20261203160101"></script>
+  <script src="extras.js?v=20261203160101"></script>
 </body>
 </html>
